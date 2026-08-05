@@ -1,0 +1,11 @@
+{
+  "n_buckets": 8192,
+  "bias": 0.3131282972825894,
+  "ngram_sizes": [
+    3,
+    4,
+    5
+  ],
+  "hash": "fnv1a_32",
+  "format": "binary: uint32 n_buckets, float32 bias, float32[n_buckets] weights, float32[n_buckets] idf, little-endian"
+}

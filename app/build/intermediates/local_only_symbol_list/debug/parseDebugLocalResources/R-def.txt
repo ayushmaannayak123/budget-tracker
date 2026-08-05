@@ -1,0 +1,13 @@
+R_DEF: Internal format may change without notice
+local
+drawable ic_launcher_background
+drawable ic_launcher_foreground
+drawable widget_background
+id widget_amount
+id widget_label
+layout widget_budget
+mipmap ic_launcher
+string app_name
+style Theme.BudgetTracker
+xml budget_widget_info
+xml file_paths
