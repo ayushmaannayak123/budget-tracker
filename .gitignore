@@ -1,0 +1,28 @@
+# Gradle
+.gradle/
+build/
+
+# Local SDK path, different on every machine
+local.properties
+
+# Android Studio
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Built apps and signing keys
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# Python (scam_detector_training)
+__pycache__/
+*.pyc
+venv/
+
+# OS files
+.DS_Store
+Thumbs.db
