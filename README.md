@@ -1,16 +1,23 @@
-# Budget Tracker (Android, personal-use build)
+# Budget Tracker
 
-A local-first budget tracker that auto-detects spends from bank/UPI SMS and notifications,
-tracks per-app/merchant spending (Zomato, Swiggy, District, BookMyShow, etc.), warns you before
-you exceed a budget, and compares which UPI app is giving you the most cashback.
+An Android app that tracks your spending on its own. It reads the bank and UPI messages your phone already receives, works out what you spent and where, and warns you before you go over budget. Everything stays on the phone: the app does not even ask for the internet permission.
 
-Nothing leaves your phone — there's no backend, no analytics, no network calls. Everything is
-stored in a local Room (SQLite) database.
+**[Download the latest APK](https://github.com/ayushmaannayak123/budget-tracker/releases/download/latest/BudgetTracker.apk)** (Android 8.0 or newer). It is a debug-signed build, so Android will warn about an unknown developer.
+
+**Main features**
+
+- Picks up spends automatically from bank SMS and from Google Pay, PhonePe, Paytm, BHIM and Amazon Pay notifications
+- Monthly budgets, overall or per category, with an alert before you cross the limit
+- Compares which UPI app is earning you the most cashback
+- Scam detector that runs on the phone, using a rule engine plus a small character n-gram model (about 64 KB)
+- Encrypted backup (AES-256-GCM), CSV export, savings goals, recurring payments and a home screen widget
+
+**Built with** Kotlin, Jetpack Compose, Room and WorkManager. The scam model is trained in Python and runs in plain Kotlin with no ML library.
 
 ## How to open and run
 
 1. Install **Android Studio** (Koala or newer).
-2. Open this folder (`BudgetTracker/`) as a project — Android Studio will detect it via
+2. Clone this repo and open the folder as a project — Android Studio will detect it via
    `settings.gradle.kts` and sync Gradle automatically (needs internet the first time, to
    download Gradle + dependencies).
 3. Connect your Android phone via USB with **USB debugging** enabled (Settings > About phone >
@@ -323,13 +330,10 @@ To improve accuracy for your specific bank/apps:
   extended the patterns for your specific banks/apps (see above).
 - **Not Play Store ready** — broad SMS access like this would fail Play Store's policy review for
   public apps; this build is intentionally meant for sideloading on your own device only.
-- **Single-device, single-user** — data lives in a local SQLite DB with no sync/backup. If you
-  want a backup option later, consider adding a manual "export to CSV" and/or encrypted local
-  file backup.
+- **Single-device, single-user**: data lives in a local SQLite DB with no sync. To move it to
+  another phone, use the encrypted backup and restore in Settings.
 
 ## Suggested next additions
 
-- CSV export of transactions/cashback for your own records.
 - A "top merchants" or "biggest spend day" insight card on the dashboard.
-- Subscription/recurring-payment detection (same amount + merchant repeating monthly).
 - Dark mode toggle (currently follows system setting).
