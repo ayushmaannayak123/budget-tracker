@@ -6,6 +6,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 class Converters {
     @TypeConverter
@@ -18,7 +20,7 @@ class Converters {
 @Database(
     entities = [Transaction::class, Budget::class, CashbackEntry::class, SavingsGoal::class, ScamAlert::class, RecurringPayment::class],
     version = 6, // v6: added Transaction.deletedAt for the Bin (soft delete)
-    exportSchema = false
+    exportSchema = true // written to app/schemas, so future migrations can be checked against it
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
@@ -39,12 +41,20 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "budget_tracker.db"
                 )
-                    // Fine for a pre-release personal app: a schema bump just wipes local data
-                    // instead of requiring a manual Migration. If you've already got data you
-                    // care about, export a CSV/encrypted backup first (see the Data section
-                    // in Settings) before updating to a new schema version.
-                    .fallbackToDestructiveMigration()
+                    // Changing an entity? Bump the version and add a Migration here. If one is
+                    // missing the app stops with an error instead of erasing the user's data.
+                    .addMigrations(MIGRATION_5_6)
+                    // The table layouts of these early builds were never recorded, so there is
+                    // nothing to migrate from. Every version from 5 on keeps its data.
+                    .fallbackToDestructiveMigrationFrom(1, 2, 3, 4)
                     .build().also { INSTANCE = it }
+            }
+        }
+
+        /** Added the Bin. */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN deletedAt INTEGER")
             }
         }
     }

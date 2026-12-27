@@ -12,14 +12,24 @@ import java.util.Locale
 
 object CsvExporter {
 
+    /** Quotes a value. Names come from messages, so a leading = + - @ is escaped too, or a
+     * spreadsheet would run it as a formula. */
+    internal fun csvField(value: String): String {
+        val isFormula = value.firstOrNull()?.let { it in "=+-@" } == true && value.toDoubleOrNull() == null
+        val safe = if (isFormula) "'$value" else value
+        return "\"" + safe.replace("\"", "\"\"") + "\""
+    }
+
     fun exportTransactions(context: Context, transactions: List<Transaction>): Uri {
         val dateFmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
         val header = "Date,Merchant,Category,Type,Amount,PaidVia,Origin,Note\n"
         val sb = StringBuilder(header)
         for (t in transactions) {
             val date = dateFmt.format(Date(t.timestamp))
-            val note = (t.note ?: "").replace("\"", "'")
-            sb.append("\"$date\",\"${t.merchant}\",\"${t.category}\",${t.type},${t.amount},\"${t.sourceApp}\",${t.origin},\"$note\"\n")
+            sb.append(
+                listOf(date, t.merchant, t.category, t.type.name, t.amount.toString(), t.sourceApp, t.origin, t.note.orEmpty())
+                    .joinToString(",") { csvField(it) }
+            ).append('\n')
         }
 
         val exportDir = File(context.getExternalFilesDir(null), "exports").apply { mkdirs() }

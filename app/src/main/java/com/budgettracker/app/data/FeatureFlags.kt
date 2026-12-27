@@ -32,7 +32,7 @@ object FeatureFlags {
     val spendingHeatmap = mutableStateOf(true)           // 13. daily spend calendar heatmap
     val dailySummaryNotification = mutableStateOf(false) // 14. once-a-day spend summary notification
     val scamDetector = mutableStateOf(true)              // 15. multilingual scam detector (default ON — safety-relevant)
-    val scamDetectorAllApps = mutableStateOf(true)        // 15b. scan ALL app notifications, not just finance apps
+    val scamDetectorAllApps = mutableStateOf(false)       // 15b. scan ALL app notifications, not just finance apps
     val recurringPayments = mutableStateOf(false)         // 16. auto-logging recurring cash/manual payments
     val amountThresholdFilter = mutableStateOf(false)      // 17. only count transactions below a set amount
     val netExpensesView = mutableStateOf(true)              // 18. Net (credit - debit) section on Summary
@@ -49,6 +49,11 @@ object FeatureFlags {
     fun init(context: Context) {
         if (initialized) return
         prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        load()
+        initialized = true
+    }
+
+    private fun load() {
         subscriptionDetector.value = prefs.getBoolean("subscriptionDetector", false)
         spendingProjection.value = prefs.getBoolean("spendingProjection", true)
         monthComparison.value = prefs.getBoolean("monthComparison", true)
@@ -64,13 +69,28 @@ object FeatureFlags {
         spendingHeatmap.value = prefs.getBoolean("spendingHeatmap", true)
         dailySummaryNotification.value = prefs.getBoolean("dailySummaryNotification", false)
         scamDetector.value = prefs.getBoolean("scamDetector", true)
-        scamDetectorAllApps.value = prefs.getBoolean("scamDetectorAllApps", true)
+        scamDetectorAllApps.value = prefs.getBoolean("scamDetectorAllApps", false)
         recurringPayments.value = prefs.getBoolean("recurringPayments", false)
         amountThresholdFilter.value = prefs.getBoolean("amountThresholdFilter", false)
         netExpensesView.value = prefs.getBoolean("netExpensesView", true)
         amountThresholdValue.value = prefs.getFloat("amountThresholdValue", 5000f).toDouble()
         dailyLimitAmount.value = prefs.getFloat("dailyLimitAmount", 0f).toDouble()
-        initialized = true
+    }
+
+    /** Every setting the person has changed, for the encrypted backup. */
+    fun snapshot(): Map<String, Any> =
+        prefs.all.mapNotNull { (key, value) -> value?.let { key to it } }.toMap()
+
+    fun restore(settings: Map<String, Any>) {
+        val editor = prefs.edit()
+        settings.forEach { (key, value) ->
+            when (value) {
+                is Boolean -> editor.putBoolean(key, value)
+                is Number -> editor.putFloat(key, value.toFloat()) // amounts are the only numbers here
+            }
+        }
+        editor.apply()
+        load()
     }
 
     fun setBool(key: String, state: androidx.compose.runtime.MutableState<Boolean>, value: Boolean) {

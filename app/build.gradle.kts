@@ -12,9 +12,25 @@ android {
         applicationId = "com.budgettracker.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
+        // The build number on GitHub, so each published APK counts as an update to the last one.
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "1.0"
     }
+
+    // Android only installs an update signed with the same key as the installed app. GitHub makes a
+    // new debug key on every build, so without these secrets each APK has to be installed fresh,
+    // which erases the data. The README explains how to set them.
+    val keystoreFile = System.getenv("SIGNING_KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
+    if (keystoreFile != null) {
+        signingConfigs.getByName("debug") {
+            storeFile = keystoreFile
+            storePassword = System.getenv("SIGNING_PASSWORD")
+            keyAlias = "budgettracker"
+            keyPassword = System.getenv("SIGNING_PASSWORD")
+        }
+    }
+
+    testOptions.unitTests.isIncludeAndroidResources = true
 
     buildTypes {
         release {
@@ -37,6 +53,10 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+}
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
@@ -67,4 +87,9 @@ dependencies {
     implementation("androidx.biometric:biometric:1.1.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.12.2")
+    testImplementation("androidx.test:core:1.5.0")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.0")
 }

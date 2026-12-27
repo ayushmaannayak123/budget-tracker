@@ -28,15 +28,17 @@ An Android app that tracks your spending on its own. It reads the bank and UPI m
 
 ## First-run setup on your phone
 
-The app will ask for two things on first launch:
+The app will ask for three things on first launch:
 
 1. **SMS permission** — a normal Android runtime permission dialog.
 2. **Notification access** — this is a special permission Android does NOT allow apps to request
    via a popup. The app will open the system settings page for you
    (Settings > Apps > Special app access > Notification access); you need to find "Budget Tracker"
    in that list and toggle it on manually.
+3. **Permission to send notifications** (Android 13 and newer). Without it, budget and scam alerts
+   cannot appear.
 
-You can skip both and just add transactions manually from the **Transactions** tab if you'd rather
+You can skip these and just add transactions manually from the **Transactions** tab if you'd rather
 not grant them yet.
 
 ## What's implemented
@@ -131,11 +133,11 @@ works fully with all of them off — nothing below is required.
 8. **Notes on transactions** — adds an optional free-text note field to manual entries.
 9. **Daily spending limit** — a separate limit from your monthly budgets, with its own alert;
    set the amount right there in Settings once enabled.
-10. **Encrypted backup & restore** — export all your data (transactions, budgets, cashback) as a
-    single AES-256-GCM encrypted file, protected by a passphrase you choose on the spot. The
-    passphrase is never stored anywhere — if you forget it, the backup can't be decrypted by
-    design. Restore is additive (inserts rows), so it's meant for restoring onto a fresh install
-    rather than repeated merging.
+10. **Encrypted backup & restore**: export everything the app stores as a single AES-256-GCM
+    encrypted file: transactions (and the Bin), budgets, cashback, savings goals, recurring
+    payments, scam alerts, category rules, renamed vendors and settings. You choose the passphrase
+    on the spot and it is never stored, so a forgotten passphrase means the backup can't be opened.
+    Restore skips rows that already exist, so running it twice is safe.
 11. **Editable categorization** — Settings → "Manage categorization rules" lets you teach the app
     merchant → category mappings from your phone (e.g. "starbucks" → Food Delivery) without
     touching code. These are checked before the built-in keyword list, so they can also correct
@@ -168,8 +170,7 @@ store — if you want to add a nineteenth, follow the same pattern: a flag there
 UI/logic behind `FeatureFlags.yourFlag.value`, add a toggle row in `SettingsScreen.kt`.
 
 **Defaults**: most features are off; **Spending projection, Month-over-month comparison, Search &
-filter, Notes, Scam detector, Scan all app notifications, Spending heatmap, and Net expenses
-view** default ON.
+filter, Notes, Scam detector, Spending heatmap, and Net expenses view** default ON.
 
 ## Renaming a detected vendor/sender (always on, not a toggle)
 
@@ -273,16 +274,13 @@ worth turning on deliberately, not by default.
 
 ## Data model note
 
-The `transactions` table has a few nullable/default-false columns for the notes and
-split-expense features (`note`, `isShared`, `sharedWith`, `splitAmountOwedToMe`). There are also
-new `savings_goals`, `scam_alerts`, and `recurring_payments` tables. The database version has
-bumped accordingly (currently v5) and uses `fallbackToDestructiveMigration()`, meaning
-**updating from an older build wipes local data** — export a CSV/encrypted backup first if you
-already have real data in there you want to keep.
+The database is at version 6. To change a table, bump `version` in `AppDatabase.kt` and add a
+`Migration` next to `MIGRATION_5_6`. If you forget, the app stops with an error instead of erasing
+anyone's data. The build writes each version's layout to `app/schemas/`; commit that file too.
 
 Vendor renames (aliases) live in their own SharedPreferences store (`VendorAliases`, separate
 from the database), so they survive independently of the transactions table — a database wipe
-from a future schema bump won't erase your renames.
+would not erase your renames.
 
 ## UI/UX notes
 
@@ -299,26 +297,45 @@ from a future schema bump won't erase your renames.
 - Deleting a transaction (long-press) is instant with an **Undo** snackbar, rather than a
   confirm-first dialog.
 
-Every bank and UPI app phrases its SMS/notifications slightly differently, and this will be the
-main thing you tweak over the first couple weeks of real use. `TransactionParser.kt` currently
-handles patterns like:
+## How messages become transactions
 
-- `"Rs.500 debited from A/c XX1234 to VPA zomato@icici"`
-- `"You paid Rs 150 to Swiggy using UPI"`
-- `"Cashback of Rs 20 credited to your Google Pay account"`
+- **Who sent it.** Only registered sender names (`VM-HDFCBK`) and short codes can create a
+  transaction. A normal phone number never can, and neither can promotional senders ending in `-P`.
+  Every SMS still goes through the scam check.
+- **What it says.** `TransactionParser.kt` skips OTPs, failed payments, payment requests and things
+  that have not happened yet ("will be debited"). It then finds the verb that decides money in or
+  out and takes the amount closest to it, ignoring balances, limits and "up to" offers.
+- **Whether it is a repeat.** One payment often arrives as a bank SMS and an app notification.
+  `DuplicateDetector.kt` matches them by reference number, or by amount and time if there is none.
 
-To improve accuracy for your specific bank/apps:
+Every bank phrases things a little differently, so some messages will still be misread. To fix one:
 
-1. Temporarily log unmatched messages — in `TransactionParser.parse()`, the `ParsedResult.NoMatch`
-   branch is where messages that didn't match anything land. Add a `Log.d(...)` there while testing
-   to see real examples from your phone.
-2. Add new keywords to `debitKeywords` / `creditKeywords` / `cashbackKeywords`, or tweak
-   `merchantPattern` if your bank phrases things differently (e.g. "at STORE NAME" instead of
-   "to STORE NAME").
-3. Add your merchants to `MerchantCategorizer.kt`'s `rules` list to get better categorization —
-   it's a simple keyword list, easy to extend.
-4. Add your bank's/app's package name to `NotifListenerService.relevantPackages` and
-   `SourceAppMapper` if it's not already listed, so its notifications actually get read.
+1. Add the message to `TransactionParserTest.kt` with the result you expect (change the names and
+   account numbers first, because this repo is public).
+2. Adjust `TransactionParser.kt` until `gradle testDebugUnitTest` passes.
+3. Add new merchants to `MerchantCategorizer.kt`.
+4. If your bank's app is missing, add its package name to `NotifListenerService.relevantPackages`
+   and `SourceAppMapper`.
+
+## Signing (do this once)
+
+Android only installs an update if it is signed with the same key as the app already on the phone.
+GitHub makes a new key for every build, so without a fixed key each download refuses to install over
+the old one, and uninstalling first erases your data. To fix that, create a key once, in PowerShell:
+
+```powershell
+& "$env:ProgramFiles\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -keystore signing.jks -alias budgettracker -keyalg RSA -keysize 2048 -validity 10000
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\signing.jks")) | Set-Clipboard
+```
+
+Then in this repo on GitHub, open **Settings > Secrets and variables > Actions** and add:
+
+- `SIGNING_KEYSTORE_BASE64`: paste what the second command copied
+- `SIGNING_PASSWORD`: the password you typed
+
+Keep `signing.jks` and its password somewhere safe, and never commit them. If they are lost, users
+have to uninstall once more. The first build with the new key also needs one last fresh install, so
+export a backup before it.
 
 ## Known limitations (by design, worth knowing)
 

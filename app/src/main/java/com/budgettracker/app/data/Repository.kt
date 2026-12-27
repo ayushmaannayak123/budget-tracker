@@ -5,6 +5,12 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import androidx.room.withTransaction
+import com.budgettracker.app.capture.DuplicateDetector
+import com.budgettracker.app.capture.TransactionParser
+import com.budgettracker.app.util.BackupData
 import java.util.Calendar
 
 class Repository(context: Context) {
@@ -26,6 +32,38 @@ class Repository(context: Context) {
     fun allRecurringPayments() = recurringPaymentDao.getAll()
 
     suspend fun addTransaction(txn: Transaction) = txnDao.insert(txn)
+
+    /**
+     * Stores an auto-captured payment unless it repeats one already stored (bank SMS plus app
+     * notification, or a reposted notification). Returns true if it was new.
+     */
+    suspend fun addCapturedTransaction(txn: Transaction): Boolean = captureLock.withLock {
+        val recent = txnDao.getCapturedSince(
+            txn.amount, txn.type, txn.timestamp - DuplicateDetector.SAME_REFERENCE_WINDOW_MS
+        )
+        val duplicate = DuplicateDetector.findDuplicate(txn, recent)
+        if (duplicate == null) {
+            txnDao.insert(txn)
+        } else {
+            val merged = DuplicateDetector.merge(duplicate, txn)
+            if (merged != duplicate) txnDao.update(merged)
+        }
+        duplicate == null
+    }
+
+    /** Skips cashback already recorded from another message in the last few minutes. */
+    suspend fun addCapturedCashback(entry: CashbackEntry) = captureLock.withLock {
+        if (cashbackDao.countSince(entry.amount, entry.timestamp - REPEAT_WINDOW_MS) == 0) {
+            cashbackDao.insert(entry)
+        }
+    }
+
+    /** Returns the new alert's id, or null if the same message was already flagged moments ago. */
+    suspend fun addCapturedScamAlert(alert: ScamAlert): Long? = captureLock.withLock {
+        if (scamAlertDao.countSince(alert.messageText, alert.timestamp - REPEAT_WINDOW_MS) > 0) null
+        else scamAlertDao.insert(alert)
+    }
+
     suspend fun updateTransaction(txn: Transaction) = txnDao.update(txn)
 
     /** Moves a transaction to the Bin (soft delete) rather than erasing it -- it disappears
@@ -210,12 +248,12 @@ class Repository(context: Context) {
         }
         var updated = 0
         for (txn in unknowns) {
-            val newIdentifier = com.budgettracker.app.capture.TransactionParser.extractMerchant(txn.rawText)
+            val newIdentifier = TransactionParser.extractMerchant(txn.rawText, txn.type)
             if (!newIdentifier.equals("Unknown", ignoreCase = true) && newIdentifier != txn.merchant) {
                 txnDao.update(
                     txn.copy(
                         merchant = newIdentifier,
-                        category = com.budgettracker.app.capture.TransactionParser.categoryFor(newIdentifier)
+                        category = TransactionParser.categoryFor(newIdentifier)
                     )
                 )
                 updated++
@@ -233,15 +271,46 @@ class Repository(context: Context) {
     private fun currentThresholdSnapshot(): Pair<Boolean, Double> =
         FeatureFlags.amountThresholdFilter.value to FeatureFlags.amountThresholdValue.value
 
+    /** Feature 10 (Encrypted backup, opt-in): everything the app stores, including the Bin. */
+    suspend fun backupSnapshot() = BackupData(
+        transactions = allTransactionsSnapshot() + txnDao.getDeleted().first(),
+        budgets = allBudgetsSnapshot(),
+        cashback = allCashbackSnapshot(),
+        savingsGoals = savingsGoalDao.getAll().first(),
+        recurringPayments = recurringPaymentDao.getAll().first(),
+        scamAlerts = scamAlertDao.getAll().first(),
+        categoryRules = CategoryRules.rules.toList(),
+        vendorAliases = VendorAliases.aliases.toMap(),
+        settings = FeatureFlags.snapshot()
+    )
+
     /**
-     * Feature 10 (Encrypted backup, opt-in): inserts everything from a decrypted backup.
-     * Intended for restoring onto a fresh install — running it twice will duplicate rows,
-     * since transactions don't have a natural external ID to dedupe against.
+     * Adds everything from a decrypted backup. Rows that are already here are skipped, so
+     * restoring twice is safe. The database part either finishes completely or changes nothing.
      */
-    suspend fun restoreBackup(data: com.budgettracker.app.util.BackupData) {
-        data.transactions.forEach { txnDao.insert(it.copy(id = 0)) }
-        data.budgets.forEach { budgetDao.upsert(it) }
-        data.cashback.forEach { cashbackDao.insert(it.copy(id = 0)) }
+    suspend fun restoreBackup(data: BackupData) {
+        val current = backupSnapshot()
+        db.withTransaction {
+            newRows(data.transactions, current.transactions) { it.copy(id = 0, deletedAt = null) }
+                .forEach { txnDao.insert(it.copy(id = 0)) }
+            data.budgets.forEach { budgetDao.upsert(it) }
+            newRows(data.cashback, current.cashback) { it.copy(id = 0) }
+                .forEach { cashbackDao.insert(it.copy(id = 0)) }
+            newRows(data.savingsGoals, current.savingsGoals) { it.name to it.targetAmount }
+                .forEach { savingsGoalDao.upsert(it.copy(id = 0)) }
+            newRows(data.recurringPayments, current.recurringPayments) { Triple(it.name, it.amount, it.dayOfMonth) }
+                .forEach { recurringPaymentDao.upsert(it.copy(id = 0)) }
+            newRows(data.scamAlerts, current.scamAlerts) { it.messageText to it.timestamp }
+                .forEach { scamAlertDao.insert(it.copy(id = 0)) }
+        }
+        data.categoryRules.forEach { CategoryRules.addRule(it.keyword, it.category) }
+        data.vendorAliases.forEach { (identifier, name) -> VendorAliases.setAlias(identifier, name) }
+        FeatureFlags.restore(data.settings)
+    }
+
+    private fun <T, K> newRows(incoming: List<T>, existing: List<T>, key: (T) -> K): List<T> {
+        val known = existing.mapTo(HashSet(), key)
+        return incoming.filter { key(it) !in known }
     }
 
     /**
@@ -279,7 +348,7 @@ class Repository(context: Context) {
             val limit = FeatureFlags.dailyLimitAmount.value
             val percentUsed = (spentToday / limit * 100).toInt()
             if (percentUsed >= 80) {
-                alerts.add(BudgetAlert("Daily", spentToday, limit, percentUsed))
+                alerts.add(BudgetAlert("Daily", spentToday, limit, percentUsed, isDaily = true))
             }
         }
 
@@ -291,6 +360,12 @@ class Repository(context: Context) {
     }
 
     companion object {
+        private const val REPEAT_WINDOW_MS = 10 * 60 * 1000L
+
+        // The SMS and the notification for one payment can arrive together. Checking and
+        // inserting under one lock stops both from finding the table empty.
+        private val captureLock = Mutex()
+
         fun startOfDay(): Long {
             val cal = Calendar.getInstance()
             cal.set(Calendar.HOUR_OF_DAY, 0)
@@ -346,7 +421,8 @@ data class BudgetAlert(
     val category: String,
     val spent: Double,
     val limit: Double,
-    val percentUsed: Int
+    val percentUsed: Int,
+    val isDaily: Boolean = false
 )
 
 data class RecurringMerchant(

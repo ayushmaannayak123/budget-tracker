@@ -10,6 +10,9 @@ data class AppCashback(val sourceApp: String, val total: Double, val count: Int)
 @Dao
 interface CashbackDao {
 
+    @Query("SELECT COUNT(*) FROM cashback_entries WHERE amount = :amount AND timestamp >= :since")
+    suspend fun countSince(amount: Double, since: Long): Int
+
     @Insert
     suspend fun insert(entry: CashbackEntry): Long
 

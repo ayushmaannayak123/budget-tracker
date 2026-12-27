@@ -4,7 +4,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import com.budgettracker.app.data.BudgetAlert
+import com.budgettracker.app.data.BudgetAlertGate
 
 object NotificationHelper {
 
@@ -44,7 +46,14 @@ object NotificationHelper {
         }
     }
 
-    fun showBudgetAlert(context: Context, alert: BudgetAlert) {
+    /** Shows only the alerts that have not been shown yet this period. Pass every active one. */
+    fun showNewBudgetAlerts(context: Context, active: List<BudgetAlert>) {
+        // Leave the alerts unsent while notifications are off, so they appear once they are allowed.
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+        BudgetAlertGate.newAlerts(context, active).forEach { showBudgetAlert(context, it) }
+    }
+
+    private fun showBudgetAlert(context: Context, alert: BudgetAlert) {
         ensureChannel(context)
 
         val title = if (alert.percentUsed >= 100) {
@@ -52,7 +61,8 @@ object NotificationHelper {
         } else {
             "Approaching your ${alert.category} budget"
         }
-        val body = "Spent ₹%.2f of ₹%.2f (%d%%) this month".format(alert.spent, alert.limit, alert.percentUsed)
+        val period = if (alert.isDaily) "today" else "this month"
+        val body = "Spent ₹%.2f of ₹%.2f (%d%%) %s".format(alert.spent, alert.limit, alert.percentUsed, period)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_alert)
