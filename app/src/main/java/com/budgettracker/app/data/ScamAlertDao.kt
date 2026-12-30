@@ -9,6 +9,9 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface ScamAlertDao {
 
+    @Query("SELECT COUNT(*) FROM scam_alerts WHERE messageText = :text AND timestamp >= :since")
+    suspend fun countSince(text: String, since: Long): Int
+
     @Insert
     suspend fun insert(alert: ScamAlert): Long
 

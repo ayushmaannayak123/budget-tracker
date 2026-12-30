@@ -16,7 +16,6 @@ import androidx.navigation.NavHostController
 import com.budgettracker.app.data.FeatureFlags
 import com.budgettracker.app.data.Repository
 import com.budgettracker.app.util.BackupManager
-import com.budgettracker.app.util.BackupData
 import com.budgettracker.app.util.CsvExporter
 import kotlinx.coroutines.launch
 
@@ -302,12 +301,7 @@ private fun EncryptedBackupControls(repo: Repository) {
                 showExportDialog = false
                 scope.launch {
                     try {
-                        val data = BackupData(
-                            transactions = repo.allTransactionsSnapshot(),
-                            budgets = repo.allBudgetsSnapshot(),
-                            cashback = repo.allCashbackSnapshot()
-                        )
-                        val uri = BackupManager.export(context, passphrase, data)
+                        val uri = BackupManager.export(context, passphrase, repo.backupSnapshot())
                         val intent = Intent(Intent.ACTION_SEND).apply {
                             type = "application/octet-stream"
                             putExtra(Intent.EXTRA_STREAM, uri)

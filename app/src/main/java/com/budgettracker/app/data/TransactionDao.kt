@@ -39,6 +39,15 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE deletedAt IS NULL ORDER BY timestamp DESC")
     fun getAll(): Flow<List<Transaction>>
 
+    /** Auto-captured rows that could be the same payment. Includes the Bin on purpose: if you
+     * delete a payment, its second message should not bring it back. */
+    @Query("""
+        SELECT * FROM transactions
+        WHERE amount = :amount AND type = :type AND origin IN ('SMS', 'NOTIFICATION') AND timestamp >= :since
+        ORDER BY timestamp DESC
+    """)
+    suspend fun getCapturedSince(amount: Double, type: TxnType, since: Long): List<Transaction>
+
     /** Bin contents, most-recently-deleted first. */
     @Query("SELECT * FROM transactions WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC")
     fun getDeleted(): Flow<List<Transaction>>

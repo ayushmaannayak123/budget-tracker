@@ -2,6 +2,7 @@ package com.budgettracker.app
 
 import android.Manifest
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
@@ -64,6 +66,7 @@ class MainActivity : FragmentActivity() {
                             onContinueWithoutSms = { permissionsGranted = true }
                         )
                     } else {
+                        RequestNotificationPermission()
                         BudgetTrackerNavHost(repo)
                     }
                 }
@@ -125,6 +128,23 @@ private fun LockScreen(onUnlock: () -> Unit, onLaunchBiometric: () -> Unit) {
         Text("Budget Tracker is locked", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(16.dp))
         Button(onClick = onLaunchBiometric) { Text("Unlock") }
+    }
+}
+
+/**
+ * Android 13+ drops every notification until this is granted, so without asking, budget and scam
+ * alerts would never appear. Android itself stops showing the popup after two refusals.
+ */
+@Composable
+private fun RequestNotificationPermission() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        val granted = ContextCompat.checkSelfPermission(context, permission) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!granted) launcher.launch(permission)
     }
 }
 

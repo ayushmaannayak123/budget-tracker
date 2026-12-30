@@ -26,8 +26,7 @@ class BudgetCheckWorker(context: Context, params: WorkerParameters) : CoroutineW
             repo.checkAndLogDuePayments()
         }
 
-        val alerts = repo.checkBudgetAlerts()
-        alerts.forEach { NotificationHelper.showBudgetAlert(applicationContext, it) }
+        NotificationHelper.showNewBudgetAlerts(applicationContext, repo.checkBudgetAlerts())
         BudgetWidgetProvider.requestUpdate(applicationContext)
         return Result.success()
     }

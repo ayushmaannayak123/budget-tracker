@@ -197,8 +197,7 @@ fun TransactionsScreen(repo: Repository, initialCategoryFilter: String? = null, 
                         )
                     )
                     if (result.type == TxnType.DEBIT) {
-                        val alerts = repo.checkBudgetAlerts()
-                        alerts.forEach { NotificationHelper.showBudgetAlert(context, it) }
+                        NotificationHelper.showNewBudgetAlerts(context, repo.checkBudgetAlerts())
                     }
                 }
                 showAddDialog = false
@@ -280,8 +279,7 @@ fun TransactionsScreen(repo: Repository, initialCategoryFilter: String? = null, 
                         )
                     )
                     if (result.type == TxnType.DEBIT) {
-                        val alerts = repo.checkBudgetAlerts()
-                        alerts.forEach { NotificationHelper.showBudgetAlert(context, it) }
+                        NotificationHelper.showNewBudgetAlerts(context, repo.checkBudgetAlerts())
                     }
                 }
                 editingTransaction = null

@@ -1,0 +1,4 @@
+# gradlew must keep Linux line endings or it will not run on GitHub, even when committed from Windows
+gradlew text eol=lf
+*.bat text eol=crlf
+*.jar binary

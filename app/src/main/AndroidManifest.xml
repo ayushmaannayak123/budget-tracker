@@ -5,7 +5,7 @@
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.READ_SMS" />
 
-    <!-- Needed to draw over other apps for instant "you're about to exceed budget" alerts (optional, can skip if not needed) -->
+    <!-- Budget, daily summary and scam alerts. Android 13+ also needs it granted at runtime (see MainActivity) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- For the app-open fingerprint/PIN lock -->
