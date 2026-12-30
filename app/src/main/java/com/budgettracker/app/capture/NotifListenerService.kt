@@ -39,7 +39,7 @@ class NotifListenerService : NotificationListenerService() {
         val extras = sbn.notification.extras
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
-        val fullText = "$title $text".trim()
+        val fullText = listOf(title, text).filter { it.isNotBlank() }.joinToString(TransactionParser.PART_SEPARATOR)
         if (fullText.isBlank()) return
 
         val sourceApp = SourceAppMapper.fromPackageName(pkg)

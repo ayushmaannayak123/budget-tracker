@@ -49,6 +49,21 @@ class DuplicateDetectorTest {
         assertEquals("Ramu", DuplicateDetector.merge(sms("a", 0), notification("b", 0, merchant = "Swiggy")).merchant)
     }
 
+    @Test fun `the next payment of the same amount is not lost after a merge`() {
+        val app = notification("You paid ₹20 to Ramu", 0)
+        val merged = DuplicateDetector.merge(app, sms("Rs 20 debited. UPI Ref 512345678901", 1_000))
+        assertEquals("512345678901", DuplicateDetector.referenceOf(merged.rawText))
+        // A second ₹20 payment, made in an app this one does not read, so only the SMS arrives.
+        assertEquals(false, isDuplicate(sms("Rs 20 debited. UPI Ref 512345678902", 3 * minute), merged))
+        // The first notification posted again is still a repeat.
+        assertEquals(true, isDuplicate(app.copy(timestamp = 30_000), merged))
+    }
+
+    @Test fun `an app's own order id is not compared with a UPI reference`() {
+        val bank = sms("Rs 20 debited. UPI Ref 512345678901", 0)
+        assertEquals(true, isDuplicate(notification("Paid ₹20 to Ramu. Txn ID 20261212111212800110168", 2_000), bank))
+    }
+
     @Test fun `finds the common reference formats`() {
         listOf("UPI Ref No 512345678901", "Refno 512345678901", "UPI:512345678901", "UTR: 512345678901", "txn id 512345678901")
             .forEach { assertNotNull(it, DuplicateDetector.referenceOf(it)) }

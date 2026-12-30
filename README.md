@@ -304,7 +304,9 @@ would not erase your renames.
   Every SMS still goes through the scam check.
 - **What it says.** `TransactionParser.kt` skips OTPs, failed payments, payment requests and things
   that have not happened yet ("will be debited"). It then finds the verb that decides money in or
-  out and takes the amount closest to it, ignoring balances, limits and "up to" offers.
+  out and takes the amount closest to it, ignoring balances, limits and "up to" offers. A company
+  confirming your payment ("We have received your payment") is skipped, because the bank's own
+  message already records it.
 - **Whether it is a repeat.** One payment often arrives as a bank SMS and an app notification.
   `DuplicateDetector.kt` matches them by reference number, or by amount and time if there is none.
 
@@ -312,7 +314,7 @@ Every bank phrases things a little differently, so some messages will still be m
 
 1. Add the message to `TransactionParserTest.kt` with the result you expect (change the names and
    account numbers first, because this repo is public).
-2. Adjust `TransactionParser.kt` until `gradle testDebugUnitTest` passes.
+2. Adjust `TransactionParser.kt` until `.\gradlew testDebugUnitTest` passes (`./gradlew` on Mac or Linux).
 3. Add new merchants to `MerchantCategorizer.kt`.
 4. If your bank's app is missing, add its package name to `NotifListenerService.relevantPackages`
    and `SourceAppMapper`.

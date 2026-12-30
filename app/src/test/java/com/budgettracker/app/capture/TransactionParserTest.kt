@@ -87,6 +87,29 @@ class TransactionParserTest {
         assertTxn("Rs 9000 paid to Your Space Hostel", 9000.0, TxnType.DEBIT)
     }
 
+    @Test fun `the transfer method is not the sender`() {
+        assertTxn("Rs 5,000 credited to your a/c XX1234 by NEFT from RAHUL SHARMA. Avl Bal Rs 25,000", 5000.0, TxnType.CREDIT, "RAHUL SHARMA")
+        assertTxn("INR 40,000.00 credited to A/c XX1234 by ACME CORP on 01-Dec", 40000.0, TxnType.CREDIT, "ACME CORP")
+        assertTxn("Received Rs 750 from Rahul in your Paytm wallet", 750.0, TxnType.CREDIT, "Rahul")
+    }
+
+    @Test fun `a biller confirming my payment is not money in`() {
+        assertIgnored("Thank you! We have received your payment of Rs.649.00 for your Airtel postpaid number 9876543210.")
+        assertIgnored("Payment of Rs 299 received for your Jio number 9876543210. Txn ID BR000123")
+        assertIgnored("Dear Customer, payment of Rs 5,000.00 has been received on your HDFC Bank Credit Card ending 1234 on 12-DEC-26.")
+        assertIgnored("Payment of INR 1,820 towards your electricity bill is received. Thank you, BESCOM")
+        assertIgnored("We have received payment of Rs. 15,000 against your loan account XX99. Thank you.")
+    }
+
+    @Test fun `a payment received from a person or into my account is money in`() {
+        assertTxn("Payment of Rs 750 received from Rahul on PhonePe", 750.0, TxnType.CREDIT, "Rahul")
+        assertTxn("Payment of Rs 9,000 received in your A/c XX1234", 9000.0, TxnType.CREDIT)
+    }
+
+    @Test fun `money returned for a failed payment is money in`() {
+        assertTxn("Rs 200 reversed/credited to A/c XX1234 for failed UPI txn", 200.0, TxnType.CREDIT)
+    }
+
     // --- Cashback ---
 
     @Test fun `cashback that was received`() {
@@ -129,7 +152,27 @@ class TransactionParserTest {
         assertTxn("Rs 70 paid to Rapido. Never share your OTP or PIN with anyone", 70.0, TxnType.DEBIT, "Rapido")
     }
 
+    @Test fun `footers about OTPs and failures do not hide a real debit`() {
+        assertTxn("Rs 500 spent at AMAZON on 12-12-26. Never share your OTP for any reason. -HDFC", 500.0, TxnType.DEBIT, "AMAZON")
+        assertTxn("Rs 500 spent at AMAZON on 12-12-26. If transaction failed amount will be refunded.", 500.0, TxnType.DEBIT, "AMAZON")
+        assertTxn("Rs 500 debited from A/c XX12 to Zomato. Beware: bank never asks OTP: call 1930", 500.0, TxnType.DEBIT, "Zomato")
+        assertIgnored("Never share OTP. 123456 is OTP for txn of INR 500 paid to AMAZON")
+    }
+
+    @Test fun `loan ads are ignored`() {
+        assertIgnored("Rs 10,000 loan pre-approved! Get it credited to your account in 2 minutes. Apply now")
+        assertIgnored("Get Rs 50,000 credited instantly to your bank account!")
+        assertIgnored("You have received a loan offer of Rs 5,00,000. Apply now")
+    }
+
     // --- Names ---
+
+    @Test fun `a notification title and text do not run together`() {
+        val gap = TransactionParser.PART_SEPARATOR
+        assertTxn("₹45 paid to Metro${gap}Tap to view details", 45.0, TxnType.DEBIT, "Metro")
+        assertTxn("Rahul Sharma${gap}Paid you ₹500", 500.0, TxnType.CREDIT, "Rahul Sharma")
+        assertTxn("Received ₹500${gap}from Rahul", 500.0, TxnType.CREDIT, "Rahul")
+    }
 
     @Test fun `falls back to an id, then to Unknown`() {
         assertEquals("9876543210", TransactionParser.extractMerchant("Rs 50 paid to 9876543210"))
